@@ -1,66 +1,313 @@
-# ExamSync: Adaptive Examination Intelligence
+# 🎓 ExamSync – Smart Examination Management System
 
-Runs on Python 3.10+ with SQLite. No paid service and no build step.
+### Making Examination Planning Easier and Smarter
 
-## Run it
+## 📌 About the Project
+
+ExamSync is a web-based examination management system designed to make exam planning easier for colleges.
+
+Managing examinations manually can be difficult. Colleges have to prepare timetables, assign rooms, arrange seating, manage faculty duties, and avoid clashes.
+
+ExamSync helps automate these tasks and brings everything together in one place.
+
+## ✨ Main Features
+
+- **Automatic Timetable:** Creates an exam timetable while avoiding student exam clashes.
+- **Room Allocation:** Assigns suitable rooms for examinations.
+- **Seating Arrangement:** Creates seating plans for students.
+- **Faculty Duties:** Assigns faculty members and teaching assistants to exam rooms.
+- **Schedule Checking:** Checks the generated schedule using 13 validation checks.
+- **PULSE:** Helps handle unexpected problems, such as an unavailable invigilator.
+- **Dashboard:** Shows useful examination information and analytics.
+- **AI Assistant:** Helps users find answers from available project information.
+- **Different User Roles:** Provides different views for administrators, faculty members, and students.
+
+## ⚙️ How Does ExamSync Work?
+
+The system follows a step-by-step process:
+
+1. **Collect Data:** Reads examination information from CSV files.
+2. **Check Data:** Checks whether the required information is available.
+3. **Save Data:** Stores the information in the database.
+4. **Create Timetable:** Finds suitable dates and time slots for examinations.
+5. **Assign Rooms:** Selects rooms according to examination requirements.
+6. **Arrange Seats:** Assigns students seats while following seating rules.
+7. **Assign Staff:** Distributes faculty members and teaching assistants.
+8. **Validate Schedule:** Checks whether the final schedule follows the required rules.
+9. **Publish Schedule:** Makes the schedule available after successful validation.
+
+## 🧠 How Does the Scheduling System Work?
+
+ExamSync uses different methods to prepare the examination schedule.
+
+- **Greedy Search:** Helps find a suitable timetable by selecting available options step by step.
+- **Local Search:** Improves the timetable by trying better arrangements.
+- **Clash Graph:** Helps identify possible conflicts between examinations.
+- **Maximum Flow:** Helps assign faculty members and other staff according to their required duties.
+- **BM25 Search:** Helps the AI assistant find relevant information from available documents.
+
+**Note:** This project does not train a machine learning model. It uses scheduling algorithms and search techniques to solve examination planning problems.
+
+## 🛠️ Technologies Used
+
+| Technology | Purpose |
+|---|---|
+| Python | Main programming language |
+| Flask | Runs the web application |
+| PostgreSQL | Stores project data |
+| SQLite | Provides a local database option |
+| Psycopg | Connects Python with PostgreSQL |
+| HTML | Creates the webpage structure |
+| CSS | Handles webpage styling |
+| JavaScript | Makes the website interactive |
+| Bootstrap | Helps design the user interface |
+| PyPDF | Reads PDF documents |
+| Pytest | Runs project tests |
+
+## 📁 Project Structure
+
+```text
+ExamSync/
+│
+├── ai/
+│   ├── __init__.py
+│   └── assistant.py
+│
+├── app/
+│   ├── __init__.py
+│   ├── web.py
+│   ├── seed.py
+│   ├── routes.py
+│   ├── data.py
+│   ├── pg.py
+│   ├── insights.py
+│   └── db.py
+│
+├── solver/
+│   ├── __init__.py
+│   ├── common.py
+│   ├── recovery.py
+│   ├── engine.py
+│   └── validator.py
+│
+├── data/
+│   └── dataset/
+│       ├── students.csv
+│       ├── subjects.csv
+│       ├── departments.csv
+│       ├── rooms.csv
+│       ├── seats.csv
+│       ├── slots.csv
+│       ├── exam_days.csv
+│       ├── registrations.csv
+│       ├── personnel.csv
+│       ├── personnel_availability.csv
+│       ├── personnel_unavailability.csv
+│       ├── room_availability.csv
+│       ├── cohorts.csv
+│       ├── policy.csv
+│       └── README.txt
+│
+├── static/
+│   ├── index.html
+│   ├── css/
+│   │   └── style.css
+│   ├── js/
+│   │   ├── core.js
+│   │   ├── views.js
+│   │   └── extra.js
+│   └── vendor/
+│       └── bootstrap.min.css
+│
+├── tests/
+│   └── test_examsync.py
+│
+├── run.py
+├── requirements.txt
+├── .env.example
+├── README.md
+├── POSTGRES.md
+├── DECISIONS.md
+└── .gitignore
+```
+
+## 📊 Dataset Information
+
+The project uses a sample dataset containing:
+
+- 600 students
+- 161 courses
+- 3,016 course registrations
+- Departments, rooms, seats, examination slots, and staff information
+
+The dataset is synthetic, meaning it is created for testing and demonstration purposes.
+
+It does not contain elective subjects or backlog examinations.
+
+## 🚀 How to Run the Project
+
+### 1. Download the Project
+
+Clone the repository:
+
+```bash
+git clone YOUR_REPOSITORY_LINK
+```
+
+Move into the project folder:
+
+```bash
+cd ExamSync
+```
+
+### 2. Create a Virtual Environment
+
+```bash
+python -m venv venv
+```
+
+Activate it on Windows:
+
+```bash
+venv\Scripts\activate
+```
+
+### 3. Install Required Libraries
+
 ```bash
 pip install -r requirements.txt
-python run.py                 # open http://127.0.0.1:5000
-python -m pytest -q           # tests
 ```
-The first start loads the judges' V4 dataset from `data/dataset/`.
 
-| Demo login (institution `DEMO`) | Role |
+### 4. Set Up Environment Variables
+
+Copy `.env.example` and create a file named `.env` in the project folder.
+
+Example:
+
+```env
+DATABASE_URL=
+SECRET_KEY=
+DEMO_PASSWORD=exam@123
+GEMINI_API_KEY=
+GEMINI_MODEL=
+```
+
+### 5. Run the Application
+
+```bash
+python run.py
+```
+
+Open your browser and visit:
+
+```text
+http://127.0.0.1:5000
+```
+
+The application will start, create the required database tables, and load the sample dataset on its first setup.
+
+## 🗄️ PostgreSQL Setup
+
+ExamSync supports both SQLite and PostgreSQL.
+
+To use PostgreSQL:
+
+1. Install PostgreSQL 16 or newer.
+2. Create a database named `examsync`.
+3. Open the `.env` file.
+4. Add your PostgreSQL connection details.
+
+Example:
+
+```env
+DATABASE_URL=postgresql://postgres:YOUR_PASSWORD@localhost:5432/examsync
+```
+
+5. Save the file and run the application:
+
+```bash
+python run.py
+```
+
+The application will create the required tables in PostgreSQL.
+
+For more details, check **POSTGRES.md**.
+
+## 🔐 Demo Login Details
+
+Use these accounts to explore the application.
+
+| User Role | Username |
 |---|---|
-| admin | exam office |
-| F013 | faculty |
-| CSE1-001 | student |
+| Admin | `admin` |
+| Faculty | `F013` |
+| Student | `CSE1-001` |
 
-Password: `exam@123` (every dataset student and staff ID has a demo account). Change this before any real deployment.
+**Demo Password:**
 
-PostgreSQL: see `POSTGRES.md`.
+```text
+exam@123
+```
 
-## Five-minute demo
-0. admin → Overview → **Fill missing data** adds labelled synthetic credits, syllabi, holidays and notices. Also show Analytics, Calendar, Hall tickets and the light/dark switch.
-1. admin → Overview → **Generate schedule**; show the 13 independent checks.
-2. **Publish** (choose OK to show the notice immediately).
-3. Schedule → open a room to show the mixed-department seating grid.
-4. PULSE → mark an invigilator unavailable → approve a fix.
-5. Data → edit a subject's credits → regenerate.
-6. Sign in as CSE1-001: personal exams, seats, preparation gaps.
-7. Assistant → "When are my exams?" and "What are the sick room rules?"
+These are sample credentials. Change them before using the application in a real environment.
 
-## Files
-| Path | What it does |
-|---|---|
-| `app/db.py` | table definitions (one place) |
-| `app/data.py` | CSV/ZIP import, validation, export, exam-window rebuild |
-| `app/routes.py` | all API endpoints and permissions |
-| `app/web.py`, `app/seed.py` | app setup, first-run data |
-| `solver/engine.py` | timetable → rooms → seats → staff |
-| `solver/validator.py` | independent rule checker |
-| `solver/recovery.py` | PULSE minimal-change recovery |
-| `ai/assistant.py` | stateless document search, optional Gemini |
-| `static/` | animated UI (plain HTML, CSS, JS; works offline) |
-| `tests/` | solver, validator, PULSE, permission and isolation tests |
+## 🧪 Running Tests
 
-## How scheduling works
-The dataset needs no model training: it is the solver's input.
-1. **Timetable:** greedy placement plus local search; no student clashes; spacing penalty `credits × shortfall`, target gap `min(max_gap, base + weight × credits)` in free calendar days.
-2. **Rooms:** the number of room sessions is chosen so faculty regular quotas add up exactly.
-3. **Seats:** ground-floor needs, at least two departments per room, no same-department neighbours.
-4. **Staff:** max-flow assignment for exact faculty and reserve quotas and balanced TA load.
-Nothing is saved unless the validator passes. Otherwise the reason is reported.
+The project includes tests to check important application features.
 
-## Optional Gemini answers
-Copy `.env.example` to `.env`, set `GEMINI_API_KEY` and `GEMINI_MODEL`. Without them the assistant returns the closest passage with its source. Retrieved documents are sent to Google when enabled; personal schedule questions are answered locally. The live Gemini call has **not** been tested here.
+Run the following command:
 
-## Limits and assumptions
-- The dataset has **no credits**; `default_credits` (3) applies until you enter them in Data → subjects.
-- The UI uses a local copy of Bootstrap 5.3.2 (Bootswatch build, MIT) in `static/vendor/`.
-- Resources and the welcome notice are marked SAMPLE; replace them.
-- PULSE room relocation needs a free suitable room in that slot. If none exists it says so; mark the room unavailable and regenerate.
-- Pending PULSE proposals are held in memory and expire on restart.
-- Ground-floor requirement is the only accommodation in the dataset.
-- Search is keyword (BM25), not semantic embeddings. PDF upload needs `pypdf` and has not been tested here.
-- `python run.py` is a development server; use HTTPS and a production server for deployment, and add login rate limiting.
+```bash
+python -m pytest -q
+```
+
+## 🤖 AI Assistant
+
+ExamSync includes an AI assistant that helps users find information from available project documents.
+
+It can work in two ways:
+
+- **Without Gemini API:** Uses local BM25 keyword search to find relevant information.
+- **With Gemini API:** Can use Google's Gemini model to generate more natural answers.
+
+To enable Gemini, add your API key and model name to `.env`:
+
+```env
+GEMINI_API_KEY=YOUR_API_KEY
+GEMINI_MODEL=YOUR_MODEL_NAME
+```
+
+The assistant can still work without a Gemini API key.
+
+## ⚠️ Current Limitations
+
+- The original dataset does not include subject credits. The system uses a default value of 3 until credits are entered.
+- Ground-floor accommodation is the only special accommodation represented in the dataset.
+- The AI assistant uses keyword-based BM25 search rather than advanced vector search.
+- Some sample resources and notices are included for demonstration.
+- Pending PULSE proposals are stored in memory and are lost when the application restarts.
+- PDF upload functionality has not been fully tested.
+- The Flask development server is intended for development, not production deployment.
+
+## 🔮 Future Improvements
+
+- Add more scheduling options and rules.
+- Improve the AI assistant.
+- Add more accommodation options.
+- Improve reports and analytics.
+- Add more testing and security features.
+- Prepare the application for production deployment.
+
+## 📚 Project Documentation
+
+For additional information, check these files:
+
+- `POSTGRES.md` – PostgreSQL setup instructions.
+- `DECISIONS.md` – Explains the important technology and design choices.
+- `data/dataset/README.txt` – Explains the dataset and its rules.
+
+---
+
+## ❤️ Made With Python
+
+**ExamSync – Making Examination Management Easier, Faster, and More Organized.**
