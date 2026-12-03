@@ -1,0 +1,101 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ExamSync: Code Flow</title>
+<style>
+:root{--bg:#f6efde;--card:#fffaf0;--ink:#3a2f22;--mut:#7a6b57;--line:#b9a47f;--acc:#a4552b;--acc2:#2f6b5e;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1d1a15;--card:#29241c;--ink:#f1e8d4;--mut:#b2a58c;--line:#6f6246;--acc:#e08a5a;--acc2:#6fc0ad;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#1d1a15;--card:#29241c;--ink:#f1e8d4;--mut:#b2a58c;--line:#6f6246;--acc:#e08a5a;--acc2:#6fc0ad;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 Georgia,"Times New Roman",serif;min-height:100vh}
+.wrap{max-width:1100px;margin:0 auto;padding:22px 16px 60px}
+h1{margin:0;font-size:26px;letter-spacing:.3px}.sub{color:var(--mut);margin:2px 0 14px;font-style:italic}
+.tools{display:flex;gap:8px;margin-bottom:10px}
+.tools button{font:inherit;font-size:13px;padding:5px 12px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;cursor:pointer}
+#trail{display:flex;align-items:center;overflow-x:auto;padding:14px 4px 18px;border-bottom:2px solid var(--line);position:relative;min-height:80px}
+#trail.hero{justify-content:center;border-bottom:0;padding-top:30px}
+#rootEl{flex:none;width:130px;cursor:pointer;transition:width .6s cubic-bezier(.2,.8,.2,1);border-radius:12px;border:2px solid var(--line);background:#1f2430;overflow:hidden;box-shadow:0 4px 14px rgba(60,40,10,.18)}
+#trail.hero #rootEl{width:min(440px,92vw);animation:pulse 2s infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 10px rgba(164,85,43,.18)}}
+#rootEl svg{display:block;width:100%;height:auto}
+#rootEl.on{border-color:var(--acc)}
+#hint{text-align:center;color:var(--mut);font-style:italic;margin-top:6px}
+.link{flex:none;width:44px;height:2px;background:var(--line);position:relative;transform-origin:left;animation:grow .4s both}
+.link::after{content:"";position:absolute;right:-1px;top:-4px;border:5px solid transparent;border-left:8px solid var(--line);border-right:0}
+@keyframes grow{from{transform:scaleX(0)}}
+.chip{flex:none;font:inherit;font-size:calc(14px*var(--s));padding:calc(8px*var(--s)) calc(13px*var(--s));border:2px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;cursor:pointer;white-space:nowrap;transition:all .4s;animation:pop .35s both}
+.chip.on{border-color:var(--acc);background:var(--acc);color:#fffaf0}
+@keyframes pop{from{opacity:0;transform:translateX(-14px)}}
+#stage{padding-top:22px;animation:fade .4s both}
+@keyframes fade{from{opacity:0;transform:translateY(8px)}}
+.info{max-width:720px;margin:0 auto;background:var(--card);border:1px solid var(--line);border-top:4px solid var(--acc);border-radius:12px;padding:14px 18px;position:relative}
+.info h2{margin:0;font-size:20px}.file{font:12px ui-monospace,Menlo,Consolas,monospace;color:var(--acc2);margin:2px 0 6px}
+.info p{margin:4px 0}.info ul{margin:6px 0 0;padding-left:20px;color:var(--mut)}
+.info::after{content:"";position:absolute;left:50%;bottom:-24px;height:24px;border-left:2px solid var(--line)}
+.kids{display:flex;justify-content:safe center;gap:14px;overflow-x:auto;padding:38px 6px 10px;margin-top:0}
+.kid{flex:none;position:relative;width:190px;text-align:left;font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;cursor:pointer;transition:transform .2s,border-color .2s}
+.kid:hover{transform:translateY(-3px);border-color:var(--acc)}
+.kid::before{content:"";position:absolute;top:-14px;left:-8px;right:-8px;border-top:2px solid var(--line);animation:grow .5s both}
+.kid:first-child::before{left:50%}.kid:last-child::before{right:50%}.kid:only-child::before{display:none}
+.kid::after{content:"";position:absolute;top:-38px;left:50%;height:38px;border-left:2px solid var(--line)}
+.kid:only-child::after{top:-38px}
+.kid b{display:block;font-size:15px}.kid .file{margin:1px 0 4px}.kid small{color:var(--mut)}
+.end{text-align:center;color:var(--mut);font-style:italic;margin-top:26px}
+</style></head><body><div class="wrap">
+<h1>ExamSync: the story of one command</h1>
+<p class="sub">Everything starts when <code>python run.py</code> is typed. Tap to follow the flow, tap an earlier step to go back in time.</p>
+<div class="tools"><button id="back">← Back</button><button id="reset">Start over</button><button id="th">Theme</button></div>
+<div id="trail" class="hero"><div id="rootEl" title="Run run.py"></div></div>
+<div id="hint">Tap the terminal to run run.py</div>
+<div id="stage"></div></div>
+<script>
+const T=[
+{t:"run.py",f:"run.py",d:"The entry point. It reads .env, imports create_app and starts the Flask server at http://127.0.0.1:5000.",w:["Loads .env values into the environment","Calls create_app() from app/web.py","Runs threaded on HOST / PORT (defaults 127.0.0.1:5000)"],k:[
+{t:".env",f:".env.example",d:"Settings template: DATABASE_URL (blank = SQLite), SECRET_KEY, DEMO_PASSWORD, optional GEMINI_API_KEY and GEMINI_MODEL."},
+{t:"create_app()",f:"app/web.py",d:"Builds the Flask app. First it calls first_run() to prepare the database, then registers the API and the page.",w:["Session cookie secret (env or data/.secret)","Rejects POST/PUT/DELETE without header X-ExamSync: 1","@require(role) reads identity from the session, never the request","Turns errors into JSON (400, 401, 403, 409, 422)","Serves static/index.html at /"],k:[
+ {t:"first_run()",f:"app/seed.py",d:"On the very first start only: creates tables, the DEMO institution, loads the dataset, adds SAMPLE notices and resources, and creates accounts.",k:[
+  {t:"Table definitions",f:"app/db.py",d:"One TABLES dict describes all 14 dataset tables plus holidays, notices, resources, incidents. System tables: institutions, users, schedules, audit. Uses SQLite, or PostgreSQL when DATABASE_URL is set.",k:[{t:"PostgreSQL adapter",f:"app/pg.py",d:"Makes the psycopg connection behave like sqlite3, so no other code changes."}]},
+  {t:"CSV import",f:"app/data.py",d:"Type-checks rows, checks links between tables, imports CSV or ZIP, rebuilds availability, and rebuilds the exam window (days, slots, availability).",k:[{t:"Dataset CSVs",f:"data/dataset/",d:"departments, cohorts, students, subjects, registrations, rooms, seats, exam_days, slots, policy, personnel, personnel_availability, personnel_unavailability, room_availability."}]},
+  {t:"Demo accounts",f:"seed.py",d:"One account per student and staff member plus admin, all with password exam@123 (hashed). Try admin, F013 or CSE1-001."}]},
+ {t:"API routes",f:"app/routes.py",d:"All endpoints under /api, with roles admin, faculty and student.",k:[
+  {t:"Login & users",f:"/login /register /me",d:"Signs in with institution code, ID and password. Admin, faculty and student see different menus."},
+  {t:"Data editor",f:"/tables /import /export /window",d:"Add, edit and delete any row, import CSV or ZIP, export, and change the exam window without touching code."},
+  {t:"Generate schedule",f:"POST /generate",d:"Loads all data, calls the solver. Saves a draft only if it is valid, otherwise returns 422 with the reason.",k:[
+   {t:"Problem lookups",f:"solver/common.py",d:"Turns rows into fast lookups: who takes which exam, free slots, seats, TAs per room = ceil(capacity/20), credit-based target gaps."},
+   {t:"1 · Timetable",f:"solver/engine.py",d:"Greedy placement plus local search. No student clash, credit-weighted preparation gaps."},
+   {t:"2 · Room plan",f:"solver/engine.py",d:"Chooses how many rooms each slot uses so faculty regular quotas add up exactly."},
+   {t:"3 · Seating",f:"solver/engine.py",d:"Ground-floor needs, at least 2 departments per room, no same-department neighbours."},
+   {t:"4 · Staffing",f:"solver/engine.py",d:"Max-flow assigns faculty, reserves, sick-room invigilator and TAs with load difference at most 1. Up to 8 seeded attempts."},
+   {t:"Validator",f:"solver/validator.py",d:"Independent checker that re-derives all 13 rule groups from raw data. Nothing is saved unless it passes."}]},
+  {t:"Review & publish",f:"/schedule /room /output /publish",d:"Admin views rooms and seat grids, downloads outputs, then publishes. Publishing re-validates, archives the old one and posts an exam notice."},
+  {t:"PULSE recovery",f:"/pulse/propose · /approve",d:"When a person or room becomes unavailable, it finds minimal swaps or replacements, validates each, and the admin approves one.",k:[{t:"Recovery logic",f:"solver/recovery.py",d:"Builds replacement and swap options and keeps only valid schedules. Proposals live in memory until approved."}]},
+  {t:"Student & faculty",f:"/portal /notices /resources /unavailable",d:"Students see their exams, rooms, seats and preparation gaps. Faculty see duties and can report unavailability."},
+  {t:"Ask assistant",f:"POST /ask",d:"Searches notices and resources with permission filtering first.",k:[{t:"Assistant",f:"ai/assistant.py",d:"BM25 keyword search plus a small knowledge graph. Gemini is optional. Nothing is stored."}]}]},
+ {t:"Insights",f:"app/insights.py",d:"Extra admin endpoints: /analytics (room heatmap, staff loads, gaps), /demo-data (labelled synthetic content), /calendar and /lookup."}]},
+{t:"Frontend",f:"static/",d:"A single page. index.html is empty apart from #app; the scripts draw everything.",k:[
+ {t:"index.html",f:"static/index.html",d:"Loads Bootstrap, style.css, then core.js, views.js, extra.js and calls start()."},
+ {t:"core.js",f:"static/js/core.js",d:"API helper, toasts, modal, role menus and go(page) navigation."},
+ {t:"views.js",f:"static/js/views.js",d:"Login, Overview, Schedule, PULSE, Data editor, My exams or duties, Notices, Resources, Assistant and knowledge graph."},
+ {t:"extra.js",f:"static/js/extra.js",d:"Analytics charts and heatmap, Calendar and Hall tickets."},
+ {t:"Styling",f:"css/style.css · vendor/bootstrap",d:"App theme with light and dark mode, plus an offline copy of Bootstrap 5.3.2."}]},
+{t:"Tests",f:"tests/test_examsync.py",d:"Run with python -m pytest -q.",w:["Judges’ dataset solves and validates","Deliberate damage is caught by the validator","PULSE swaps keep every rule valid","Permissions and flow","Admin edits and college isolation","Analytics and synthetic data"]}]}];
+const $=s=>document.querySelector(s);let path=[];
+$("#rootEl").innerHTML='<svg viewBox="0 0 440 250"><rect width="440" height="30" fill="#2c3342"/><circle cx="18" cy="15" r="6" fill="#ff5f57"/><circle cx="38" cy="15" r="6" fill="#febc2e"/><circle cx="58" cy="15" r="6" fill="#28c840"/><text x="220" y="20" fill="#9aa4b8" font-size="12" text-anchor="middle" font-family="monospace">ExamSync — terminal</text><g font-family="monospace" font-size="17" fill="#e8e6df"><text x="20" y="75"><tspan fill="#6fc0ad">$</tspan> python run.py</text><text x="20" y="110" fill="#9aa4b8" font-size="14">Loading .env …</text><text x="20" y="135" fill="#9aa4b8" font-size="14">First run: dataset loaded</text><text x="20" y="160" fill="#e0b25a" font-size="14">Running on http://127.0.0.1:5000</text></g><circle cx="220" cy="208" r="26" fill="#a4552b"/><path d="M212 195 L212 221 L234 208Z" fill="#fffaf0"/></svg>';
+function render(){
+ const tr=$("#trail"),hero=!path.length;tr.classList.toggle("hero",hero);
+ tr.querySelectorAll(".link,.chip").forEach(e=>e.remove());
+ $("#rootEl").classList.toggle("on",path.length===1);
+ $("#hint").style.display=hero?"":"none";
+ path.slice(1).forEach((n,i)=>{const age=path.length-2-i,l=document.createElement("span");l.className="link";tr.append(l);
+  const c=document.createElement("button");c.className="chip"+(age===0?" on":"");c.style.setProperty("--s",Math.max(.62,1-age*.14));c.textContent=n.t;c.onclick=()=>{path=path.slice(0,i+2);render()};tr.append(c)});
+ tr.scrollLeft=tr.scrollWidth;
+ const st=$("#stage");st.innerHTML="";if(hero)return;
+ const n=path[path.length-1],box=document.createElement("div");box.id="stage";
+ let h='<div class="info"><h2>'+n.t+'</h2><div class="file">'+n.f+'</div><p>'+n.d+'</p>'+(n.w?'<ul>'+n.w.map(x=>'<li>'+x+'</li>').join("")+'</ul>':'')+'</div>';
+ if(n.k)h+='<div class="kids">'+n.k.map((k,i)=>'<button class="kid" data-i="'+i+'"><b>'+k.t+'</b><div class="file">'+k.f+'</div><small>'+(k.k?k.k.length+' branches ›':'details ›')+'</small></button>').join("")+'</div>';
+ else h+='<div class="end">End of this branch. Tap a step above to go back.</div>';
+ st.innerHTML=h;st.style.animation="none";void st.offsetWidth;st.style.animation="";
+ st.querySelectorAll(".kid").forEach(b=>b.onclick=()=>{path.push(n.k[b.dataset.i]);render();scrollTo({top:0,behavior:"smooth"})})}
+$("#rootEl").onclick=()=>{path=path.length===1?[]:[T[0]];render()};
+$("#back").onclick=()=>{path.pop();render()};$("#reset").onclick=()=>{path=[];render()};
+$("#th").onclick=()=>{const r=document.documentElement,dk=matchMedia("(prefers-color-scheme:dark)").matches,c=r.dataset.theme||(dk?"dark":"light");r.dataset.theme=c==="dark"?"light":"dark"};
+</script></body></html>
