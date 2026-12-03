@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ExamSync Explorer</title>
+<!-- ExamSync animated explorer. Single file, data-driven (nothing hardcoded; every list comes from the CSVs).
+VERIFIED against the default dataset by reading the CSVs outside the browser: file/column names, 600 students, 8 depts,
+4 semesters, 161 subjects, 3016 registrations, 20 slots on 10 exam days, 7 rooms (3 floors, 1 sick), 63 personnel
+(23 TAs with blank quota), 46 unavailability rules (43 full_day, 3 afternoon), policy ratio 20 (TAs = ceil(cap/20)).
+Not yet clicked through in a live browser by the author: please open it once and report anything odd. -->
+<style>
+:root{--bg:#0b1020;--card:#141b34;--card2:#1b2447;--tx:#e8ecf8;--mu:#9aa6c8;--g:#2ecc71;--r:#ff5d6c;--b:#4da3ff;--a:#8b7bff;--s:#ffb020;--ln:#2a3560}
+[data-theme=light]{--bg:#f3f5fb;--card:#fff;--card2:#e9edf9;--tx:#161b2e;--mu:#4b5575;--g:#0a8f4a;--r:#c9283a;--b:#1769c9;--a:#5a47d6;--s:#a86500;--ln:#c9d1ea}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.4 system-ui,Segoe UI,sans-serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+button,select,input{font:inherit;color:inherit}button{cursor:pointer;background:var(--card);border:1px solid var(--ln);border-radius:12px;padding:10px 14px;min-height:44px;transition:transform .2s,background .2s,border-color .2s}
+button:hover{transform:translateY(-2px);border-color:var(--a)}button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--b);outline-offset:2px}
+.ic{width:1.2em;height:1.2em;vertical-align:-.2em;margin-right:.3em;fill:none;stroke:currentColor}
+header{position:sticky;top:0;z-index:20;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 14px;background:var(--card);border-bottom:1px solid var(--ln)}
+header h1{font-size:18px;margin:0 8px 0 0;background:linear-gradient(90deg,var(--b),var(--a));-webkit-background-clip:text;background-clip:text;color:transparent}
+nav{display:flex;gap:6px;flex-wrap:wrap}nav button[aria-selected=true]{background:var(--a);color:#fff;border-color:var(--a)}
+.sp{flex:1}.legend{display:flex;gap:12px;flex-wrap:wrap;padding:8px 14px;color:var(--mu);font-size:13px}.legend span{display:flex;align-items:center;gap:4px}
+.ok{color:var(--g)}.no{color:var(--r)}main{padding:14px;max-width:1300px;margin:auto}.tab{display:none}.tab.on{display:block;animation:fade .4s}
+@keyframes fade{from{opacity:0;transform:translateY(8px)}}
+#load{max-width:560px;margin:8vh auto;text-align:center;padding:30px;border:2px dashed var(--ln);border-radius:20px;transition:.3s}#load.drag{border-color:var(--g);transform:scale(1.02)}
+#msg{color:var(--r);min-height:1.4em;margin-top:10px}
+.strip{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}.stat{flex:1;min-width:130px;background:var(--card);border:1px solid var(--ln);border-radius:14px;padding:12px;animation:pop .5s backwards}
+.stat b{font-size:26px;display:block}.stat small{color:var(--mu)}@keyframes pop{from{opacity:0;transform:scale(.85)}}
+/* tree */
+.node{margin-left:14px;border-left:2px solid var(--ln);padding-left:10px;margin-top:6px}.node>.head{display:flex;gap:6px;align-items:center;width:100%;text-align:left}
+.bd{margin-left:auto;color:var(--mu);font-size:13px;white-space:nowrap}.kids{display:none;transform-origin:top}.open>.kids{display:block;animation:grow .35s ease-out}
+@keyframes grow{from{opacity:0;transform:scaleY(.6) translateX(-10px)}}.open>.head{border-color:var(--b)}
+.leaf{display:inline-flex;align-items:center;gap:4px;margin:3px;padding:6px 10px;min-height:38px;font-size:13px}.leaf.sb{display:flex;width:100%}
+.vl{max-height:320px;overflow:auto;padding:4px}.glow{animation:glow 1.2s 2;border-color:var(--s)!important}
+@keyframes glow{50%{box-shadow:0 0 0 6px var(--s);background:var(--card2)}}
+.pwd{position:relative;display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;color:var(--b);border-radius:50%}
+.pwd:before{content:"";position:absolute;inset:0;border:2px solid var(--b);border-radius:50%;animation:ring 1.8s infinite}
+.pwd .ic{margin:0;width:16px;height:16px}.pwd i{position:absolute;right:-3px;bottom:-3px;width:9px;height:9px;border:2px dashed var(--b);border-radius:50%;background:var(--card);animation:roll 1.4s linear infinite}
+@keyframes ring{0%{transform:scale(.9);opacity:1}100%{transform:scale(1.5);opacity:0}}@keyframes roll{to{transform:rotate(360deg)}}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;padding:6px 0}.card{display:flex;flex-direction:column;gap:4px;align-items:flex-start;text-align:left;animation:pop .4s backwards}
+.card small{color:var(--mu)}.dots{display:flex;gap:4px;align-items:center}.dot{width:12px;height:12px;border-radius:50%;border:2px solid var(--a)}.dot.f{background:var(--a)}
+.tag{font-size:11px;border-radius:99px;padding:2px 8px;background:var(--card2);border:1px solid var(--ln)}
+/* panel */
+#panel{position:fixed;top:0;right:0;bottom:0;width:min(560px,100%);background:var(--card);border-left:1px solid var(--ln);z-index:30;transform:translateX(105%);transition:transform .35s;padding:16px;overflow:auto}
+#panel.on{transform:none;box-shadow:-10px 0 40px #0008}.pt{display:flex;gap:8px;align-items:center;margin-bottom:10px}.pt h2{margin:0;font-size:18px;flex:1}
+.grid10{display:grid;gap:6px;grid-template-columns:auto 1fr 1fr;align-items:center}.cell{display:flex;align-items:center;justify-content:center;gap:4px;min-height:44px;border-radius:10px;font-size:12px;border:1px solid}
+.cell.av,.chip.av,.room.av{background:#2ecc7122;border-color:var(--g);color:var(--tx)}.cell.un,.chip.un,.room.un{background:#ff5d6c22;border-color:var(--r);color:var(--tx)}
+.cell.na{border-color:var(--ln);color:var(--mu)}.why{min-height:2.6em;color:var(--mu);margin-top:8px}
+/* building */
+.bld{margin-bottom:20px;max-width:900px}.floor{margin-top:10px;transition:transform .4s}.floor.open{transform:translateY(-4px)}
+.slab{width:100%;display:flex;align-items:center;gap:10px;text-align:left;background:linear-gradient(135deg,var(--card2),var(--card));border-bottom:6px solid var(--a);transform:perspective(700px) rotateX(18deg);transform-origin:bottom}
+.floor.open .slab{transform:perspective(700px) rotateX(0);border-bottom-color:var(--b)}.slab small{color:var(--mu);margin-left:auto}.fn{font-size:22px;font-weight:800;color:var(--a)}
+.rooms{display:none;flex-wrap:wrap;gap:8px;padding:10px 0}.floor.open .rooms{display:flex}
+.room{flex:1 1 120px;min-width:120px;text-align:left;display:flex;flex-direction:column;gap:3px;animation:pop .45s backwards}.room:nth-child(2){animation-delay:.07s}.room:nth-child(3){animation-delay:.14s}.room:nth-child(n+4){animation-delay:.2s}
+.room.sick{background:#ffb02025;border-color:var(--s)}.room.sick .rt{color:var(--s)}.rt{display:flex;gap:6px;align-items:center;font-size:16px}.rt .ic{margin:0}
+.seats{display:grid;gap:5px;justify-content:start;margin:10px 0;padding:8px;overflow:auto}.seat{min-height:0!important;width:30px;height:30px;padding:0;border-radius:7px;background:var(--b);border:0;color:#fff;font-size:10px;animation:wave .5s backwards}
+.seat.nb{background:var(--s);transform:scale(1.15)}.seat.sel{background:var(--a);transform:scale(1.2)}@keyframes wave{from{opacity:0;transform:scale(.2) translateY(10px)}}
+/* calendar */
+.calg{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin-bottom:12px}.dh{text-align:center;color:var(--mu);font-size:12px}
+.day{display:flex;flex-direction:column;align-items:center;padding:6px 2px;animation:pop .4s backwards}.day.on{border-color:var(--g)}.day.sel{background:var(--a);color:#fff}
+.day:disabled{opacity:.45;cursor:not-allowed;transform:none}.day small{font-size:10px;color:inherit;opacity:.8}
+.chooser{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px;animation:grow .4s}.slotbtn{flex:1;min-width:200px;font-size:18px;padding:18px;border-color:var(--b)}.slotbtn.sel{background:var(--b);color:#fff}
+.two{display:grid;grid-template-columns:1.2fr 1fr;gap:16px}@media(max-width:820px){.two{grid-template-columns:1fr}}
+.box{background:var(--card);border:1px solid var(--ln);border-radius:14px;padding:12px;margin-bottom:12px}.chip{display:inline-flex;align-items:center;gap:3px;margin:3px;padding:6px 10px;border-radius:99px;border:1px solid;font-size:13px;cursor:help;animation:pop .3s backwards}
+.bar{height:10px;border-radius:9px;background:var(--card2);overflow:hidden;margin:4px 0 10px}.bar i{display:block;height:100%;width:0;background:var(--g);transition:width 1s}.bar.bad i{background:var(--r)}
+.flt{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}.flt select{background:var(--card);border:1px solid var(--ln);border-radius:12px;padding:8px;min-height:44px}.flt button[aria-pressed=true]{background:var(--a);color:#fff}
+.pol{display:flex;gap:8px;flex-wrap:wrap}.pol span{background:var(--card2);border:1px solid var(--ln);border-radius:99px;padding:6px 12px}.pol b{color:var(--b)}
+table{border-collapse:collapse;width:100%}td{border-bottom:1px solid var(--ln);padding:5px}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+/* v2: drill visuals */
+.hv{width:100%;height:auto;display:block;max-height:68vh}.hero{text-align:center;animation:fade .6s}.herob{background:none!important;border:0;padding:0;width:min(640px,100%);display:block;margin:auto}
+.herob .hv{animation:breathe 4s ease-in-out infinite}.hero:hover .hv{filter:drop-shadow(0 0 14px var(--s))}@keyframes breathe{50%{transform:scale(1.02)}}
+.orb{fill:none;stroke:var(--a);stroke-width:2;stroke-dasharray:10 12;animation:dash 6s linear infinite}.orb2{fill:none;stroke:var(--b);stroke-width:2;stroke-dasharray:3 9;opacity:.7;animation:dash 4s linear infinite reverse}
+@keyframes dash{to{stroke-dashoffset:-220}}.spin{transform-origin:320px 240px;animation:roll 14s linear infinite}
+.win{fill:#4a2314;animation:lit 3s infinite alternate}@keyframes lit{to{fill:#ffcf6b}}.flag{transform-box:fill-box;transform-origin:left;animation:wv 1s infinite alternate}@keyframes wv{to{transform:skewY(12deg)}}
+.plq{fill:#4a2314;font:700 24px Georgia,serif;letter-spacing:3px}.fl{fill:var(--tx);font:700 15px system-ui}.band .fl:not(.out){fill:#fff;paint-order:stroke;stroke:#000a;stroke-width:3px}
+.band.hot{cursor:pointer;outline:none}.band.hot:hover,.band.hot:focus{filter:brightness(1.18)}.band.sel>rect:first-child{stroke:var(--b);stroke-width:5}
+.st{opacity:.5}.st.av{fill:var(--g)}.st.un{fill:var(--r)}.st.part{fill:var(--s)}.ico{color:#fff;fill:none;stroke:#fff}
+.crumbs{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}.crumb{display:flex;align-items:center;gap:8px;padding:4px 14px 4px 8px;animation:shrink .7s}.crumb.cur{border-color:var(--b)}.ca svg{width:54px;height:44px;display:block}
+@keyframes shrink{from{transform:scale(4) translateY(80px);opacity:0}60%{opacity:1}}.stage{animation:zoomin .5s}@keyframes zoomin{from{transform:scale(.85);opacity:0}}.lt{margin:6px 0 14px}
+.items{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:18px}.item{display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px;animation:pop .5s backwards}
+.ia{position:relative;width:104px;height:104px;display:flex;align-items:center;justify-content:center}.ia:before{content:"";position:absolute;inset:0;border:2px dashed var(--a);border-radius:50%;animation:roll 14s linear infinite}.ia svg{width:78px;height:auto}
+.item small{color:var(--mu)}.pc{display:flex;align-items:center;gap:6px;color:var(--b);font-size:13px}.rooms.open{display:flex}
+.room3d{max-width:640px}.front{display:flex;gap:10px;align-items:center;margin-bottom:10px}.board{flex:1;text-align:center;background:#1f4d3a;border:4px solid #8a5a2b;border-radius:6px;color:#dff;padding:6px;order:2}
+.tdesk{background:#8a5a2b;color:#fff;border-radius:8px;padding:8px 12px;order:1}.door{order:3;border:2px dashed var(--ln);border-radius:8px;padding:6px 10px;color:var(--mu)}
+.gridw{overflow:auto;padding:8px 4px}.dg{display:grid;gap:8px;width:max-content;transform:perspective(900px) rotateX(12deg);transform-origin:top}.ax{color:var(--mu);font-size:11px;display:flex;align-items:center;justify-content:center}
+.dsk{min-height:0!important;width:44px;padding:2px;background:none;border:2px solid transparent;border-radius:8px;animation:wave .5s backwards}.dsk .tb{display:block;height:18px;border-radius:3px;background:#a8743f;border-bottom:4px solid #6b4423}
+.dsk .ch{display:block;width:20px;height:10px;margin:3px auto 0;border-radius:4px 4px 9px 9px;background:var(--b)}.dsk.sel .tb{background:var(--a)}.dsk.nb .tb{background:var(--s)}
+.day.on:hover{transform:translateY(-4px) rotate(-2deg)}.day.sel{animation:pulse 1.6s infinite}@keyframes pulse{50%{box-shadow:0 0 0 6px #8b7bff55}}.slotbtn .ic{width:1.6em;height:1.6em;animation:roll 9s linear infinite}
+</style></head><body>
+<svg style="display:none" aria-hidden="true">
+<symbol id="wc" viewBox="0 0 24 24"><circle cx="10" cy="4" r="2" fill="currentColor"/><path d="M10 7v6h5l3 6M10 10h5M7 12a5 5 0 1 0 7 7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="ck" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" stroke-width="3" stroke-linecap="round"/></symbol>
+<symbol id="med" viewBox="0 0 24 24"><path d="M10 3h4v7h7v4h-7v7h-4v-7H3v-4h7z" fill="currentColor" stroke="none"/></symbol>
+<symbol id="warn" viewBox="0 0 24 24"><path d="M12 3l10 18H2zM12 10v5M12 18v.5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4" stroke-width="2"/><path d="M4 21c0-5 4-7 8-7s8 2 8 7" stroke-width="2"/></symbol>
+<symbol id="book" viewBox="0 0 24 24"><path d="M4 4h7v16H4zM13 4h7v16h-7z" stroke-width="2"/></symbol>
+<symbol id="bldg" viewBox="0 0 24 24"><path d="M5 21V4h10v17M15 9h4v12M3 21h18M8 8h4M8 12h4M8 16h4" stroke-width="2"/></symbol>
+<symbol id="seat" viewBox="0 0 24 24"><path d="M7 4v9h10M7 13v7M17 13v7M4 20h16" stroke-width="2" stroke-linecap="round"/></symbol>
+<symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" stroke-width="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2" stroke-width="2" stroke-linecap="round"/></symbol>
+<symbol id="moon" viewBox="0 0 24 24"><path d="M20 14A8 8 0 1 1 10 4a6 6 0 0 0 10 10z" stroke-width="2"/></symbol>
+</svg>
+<header><h1>ExamSync Explorer</h1>
+<nav role="tablist" id="nav" hidden>
+<button role="tab" data-a="tab" data-t="tree" aria-selected="true">Students</button><button role="tab" data-a="tab" data-t="staff" aria-selected="false">Staff</button>
+<button role="tab" data-a="tab" data-t="build" aria-selected="false">Building</button><button role="tab" data-a="tab" data-t="cal" aria-selected="false">Calendar</button></nav>
+<span class="sp"></span><button data-a="pol" id="bpol" hidden>Policy</button><button data-a="hl" id="bhl" hidden>Data health</button>
+<button data-a="reload" id="brl" hidden>Reload data</button><button data-a="theme" aria-label="Toggle theme">◐</button></header>
+<div class="legend" id="leg" hidden><span class="ok"><svg class="ic"><use href="#ck"/></svg>Available</span><span class="no"><svg class="ic"><use href="#x"/></svg>Unavailable</span>
+<span style="color:var(--b)"><svg class="ic"><use href="#wc"/></svg>PwD / ground floor</span><span style="color:var(--s)"><svg class="ic"><use href="#med"/></svg>Sick room</span></div>
+<main>
+<section id="load"><h2>Load the dataset</h2><p>Drop <b>Exam_Hackathon_Dataset_V4.zip</b> (or the CSV files) here</p>
+<input type="file" id="fi" accept=".zip,.csv" multiple aria-label="Choose zip or CSV files"><div id="msg" role="alert"></div></section>
+<section id="tree" class="tab on"><div class="flt"><input id="q" placeholder="Search student id or exam id" aria-label="Search" style="flex:1;min-width:200px;background:var(--card);border:1px solid var(--ln);border-radius:12px;padding:8px 12px"><button data-a="find">Find</button></div><div id="qm" class="why"></div><div id="tr"></div></section>
+<section id="staff" class="tab"></section><section id="build" class="tab"></section><section id="cal" class="tab"></section>
+</main>
+<aside id="panel" aria-live="polite"></aside>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<script>
+/* ============ helpers ============ */
+const $=s=>document.querySelector(s),RM=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const el=h=>{const t=document.createElement('template');t.innerHTML=h.trim();return t.content.firstChild};
+const I=(n,c='',l='')=>`<svg class="ic ${c}" ${l?`role="img" aria-label="${l}"`:'aria-hidden="true"'}><use href="#${n}"/></svg>`;
+const pwdI=()=>`<span class="pwd" title="Needs ground floor">${I('wc','','Needs ground floor')}<i></i></span>`;
+const uniq=a=>[...new Set(a)];
+/* animated count-up for every [data-n] under root */
+function counts(root){root.querySelectorAll('[data-n]').forEach(e=>{const n=+e.dataset.n;if(RM){e.textContent=n;return}const t0=performance.now();(function f(t){const k=Math.min(1,(t-t0)/800);e.textContent=Math.round(n*(1-(1-k)**3));if(k<1)requestAnimationFrame(f)})(t0)})}
+const stat=(n,l,ic='')=>`<div class="stat">${ic}<b data-n="${n}">0</b><small>${esc(l)}</small></div>`;
+/* collapsible lazy branch; children built on first open */
+function branch(label,badge,build,cls=''){const n=el(`<div class="node ${cls}"><button class="head" aria-expanded="false">${label}<span class="bd">${badge}</span></button><div class="kids"></div></div>`);
+ const hd=n.firstChild,kids=n.lastChild;let built=0;
+ n.open=(v=true)=>{if(v&&!built){build(kids);built=1}n.classList.toggle('open',v);hd.setAttribute('aria-expanded',v)};
+ hd.onclick=()=>n.open(!n.classList.contains('open'));return n}
+/* chunked list: renders 50 items, more on scroll (virtual-style) */
+function vlist(items,fn,n=50){const c=el('<div class="vl"></div>');let i=0;const more=()=>{c.append(...items.slice(i,i+n).map(fn));i+=n};more();
+ c.onscroll=()=>{if(i<items.length&&c.scrollTop+c.clientHeight>c.scrollHeight-80)more()};c.all=()=>{while(i<items.length)more()};return c}
+function openPanel(title,...nodes){const p=$('#panel');p.innerHTML=`<div class="pt"><h2>${title}</h2><button data-a="close" aria-label="Close panel">${I('x')}</button></div>`;nodes.forEach(n=>p.append(typeof n==='string'?el(`<div>${n}</div>`):n));p.classList.add('on');p.scrollTop=0}
+
+/* ============ data layer ============ */
+let D=null;const REQ=['students','subjects','registrations','slots','exam_days','rooms','seats','personnel'];
+const OPT=['departments','cohorts','room_availability','personnel_availability','personnel_unavailability','policy'];
+const parse=t=>Papa.parse(t.replace(/\r/g,''),{header:true,skipEmptyLines:true,transformHeader:h=>h.trim(),transform:v=>v.trim()}).data;
+/* read zip and/or csv files into {name:[rows]} */
+async function readFiles(files){const m={};
+ for(const f of files){if(/\.zip$/i.test(f.name)){const z=await JSZip.loadAsync(f);for(const n of Object.keys(z.files)){if(/\.csv$/i.test(n)&&!/__MACOSX/.test(n)&&!z.files[n].dir)m[n.split('/').pop().replace(/\.csv$/i,'')]=parse(await z.files[n].async('string'))}}
+ else if(/\.csv$/i.test(f.name))m[f.name.replace(/\.csv$/i,'')]=parse(await f.text())}
+ const miss=REQ.filter(k=>!m[k]);if(miss.length)throw new Error('Missing required file(s): '+miss.map(k=>k+'.csv').join(', '));return m}
+/* build all indexes once */
+function buildData(m){const g=k=>m[k]||[];D={m,missingOpt:OPT.filter(k=>!m[k]),pol:{}};
+ g('policy').forEach(r=>D.pol[r.parameter]=r.value);D.ratio=+D.pol.ta_students_per_assistant||20;
+ D.stu=g('students');D.sub=g('subjects');D.rooms=g('rooms');D.seats=g('seats');D.pers=g('personnel');D.rules=g('personnel_unavailability');
+ D.slots=g('slots').slice().sort((a,b)=>a.date.localeCompare(b.date)||a.start_time.localeCompare(b.start_time));D.days=g('exam_days').slice().sort((a,b)=>a.date.localeCompare(b.date));
+ D.stuById=new Map(D.stu.map(s=>[s.student_id,s]));D.subById=new Map(D.sub.map(s=>[s.exam_id,s]));D.slotById=new Map(D.slots.map(s=>[s.slot_id,s]));
+ D.slotsByDate=new Map();D.slots.forEach(s=>{if(!D.slotsByDate.has(s.date))D.slotsByDate.set(s.date,[]);D.slotsByDate.get(s.date).push(s)});
+ D.stuSubs=new Map();D.subStus=new Map();g('registrations').forEach(r=>{(D.stuSubs.get(r.student_id)||D.stuSubs.set(r.student_id,[]).get(r.student_id)).push(r.exam_id);(D.subStus.get(r.exam_id)||D.subStus.set(r.exam_id,[]).get(r.exam_id)).push(r.student_id)});
+ const mm=(rows,a,b,v)=>{const x=new Map();rows.forEach(r=>{if(!x.has(r[a]))x.set(r[a],new Map());x.get(r[a]).set(r[b],r[v])});return x};
+ D.pAv=mm(g('personnel_availability'),'person_id','slot_id','available');D.roomAv=mm(g('room_availability'),'room_id','slot_id','available');
+ D.rulesBy=new Map();D.rules.forEach(r=>{(D.rulesBy.get(r.person_id)||D.rulesBy.set(r.person_id,[]).get(r.person_id)).push(r)});
+ D.depts=uniq([...g('departments').map(r=>r.department),...D.stu.map(s=>s.department)]);D.sems=uniq(D.stu.map(s=>s.semester)).sort((a,b)=>a-b);
+ D.desigs=uniq(D.pers.map(p=>p.designation));D.gf=+(D.pol.ground_floor_number??Math.min(...D.rooms.map(r=>+r.floor)));}
+const isTA=p=>p.regular_quota==='',isPwd=o=>o.requires_ground_floor==='1',isSick=r=>r.room_type==='sick';
+const tasFor=r=>isSick(r)?+(D.pol.ta_per_sick_room||0):Math.ceil(+r.exam_capacity/D.ratio); /* from policy, not the required_tas column */
+const hr=s=>parseInt(s.start_time);
+const hit=(r,s)=>s.date>=r.start_date&&s.date<=r.end_date&&(r.scope==='full_day'||(r.scope==='morning'?hr(s)<12:hr(s)>=12));
+const reason=(pid,s)=>(D.rulesBy.get(pid)||[]).filter(r=>hit(r,s)).map(r=>`${r.start_date}${r.end_date!==r.start_date?' to '+r.end_date:''} · ${r.scope}`).join('; ');
+const avail=(pid,sid)=>{const v=D.pAv.get(pid)?.get(sid);return v===undefined?null:v==='1'};
+
+/* ============ SVG art ============ */
+const SAND='#e0a96d',DK='#8a4b22',TERRA='#c8553d',T={};
+/* heritage haveli. fl = floor numbers top-first (empty = plain hero with plaque). o.fill(f)->{c,t} tints each floor band */
+function haveli(fl,o={}){const n=Math.max(1,fl.length),Tp=150,H=220,bh=H/n,x0=130,w=380,cx=320;
+ let s=`<svg class="hv" viewBox="0 0 640 450" role="img" aria-label="Heritage haveli style building"><ellipse class="orb" cx="320" cy="240" rx="300" ry="205"/><circle class="orb2" cx="320" cy="240" r="205"/><g class="spin"><circle cx="320" cy="35" r="7" fill="var(--s)"/><circle cx="320" cy="445" r="5" fill="var(--b)"/></g>`;
+ s+=`<g stroke="${DK}" stroke-width="2"><rect x="${x0-10}" y="${Tp-14}" width="${w+20}" height="14" fill="${DK}"/>`;
+ for(let k=0;k<20;k++)s+=`<path d="M${x0-8+k*19.4} ${Tp-14}l5 -9 5 9z" fill="${SAND}"/>`;
+ s+=`<path d="M${cx-75} ${Tp-14}Q${cx} ${Tp-165} ${cx+75} ${Tp-14}Z" fill="${TERRA}"/><circle cx="${cx}" cy="${Tp-102}" r="5" fill="var(--s)"/>`;
+ [x0+35,x0+w-35].forEach(x=>s+=`<rect x="${x-24}" y="${Tp-62}" width="6" height="48" fill="${SAND}"/><rect x="${x+18}" y="${Tp-62}" width="6" height="48" fill="${SAND}"/><path d="M${x-30} ${Tp-62}Q${x} ${Tp-110} ${x+30} ${Tp-62}Z" fill="${TERRA}"/>`);
+ s+=`<path class="flag" d="M${cx} ${Tp-108}l30 8 -30 8z" fill="var(--r)"/></g>`;
+ (fl.length?fl:[null]).forEach((f,i)=>{const y=Tp+i*bh,ah=Math.min(bh*.6,46),yb=y+bh-8,fi=o.fill&&f!=null?o.fill(f):null;
+  s+=`<g class="band${f==null?'':' hot'}" ${f==null?'':`data-f="${f}" tabindex="0" role="button" aria-label="Floor ${f}"`}><rect x="${x0}" y="${y}" width="${w}" height="${bh}" fill="${SAND}" stroke="${DK}" stroke-width="2"/>`;
+  for(let k=0;k<5;k++){const x=x0+(k+.5)*w/5;if(f==null&&k==2)continue;s+=`<path class="win" d="M${x-17} ${yb}V${yb-ah+17}A17 17 0 0 1 ${x+17} ${yb-ah+17}V${yb}Z"/>`}
+  if(f==null)s+=`<path d="M${cx-30} ${Tp+H}V${Tp+H-90}A30 30 0 0 1 ${cx+30} ${Tp+H-90}V${Tp+H}Z" fill="#4a2314" stroke="${DK}" stroke-width="3"/><text x="${cx}" y="${Tp+45}" text-anchor="middle" class="plq">${esc(o.plaque||'')}</text>`;
+  else s+=`<text x="${x0-8}" y="${y+bh/2+5}" text-anchor="end" class="fl out">Floor ${f}</text>`;
+  if(fi)s+=`<rect class="st ${fi.c}" x="${x0}" y="${y}" width="${w}" height="${bh}"/><use href="#${fi.c==='av'?'ck':fi.c==='un'?'x':'warn'}" x="${cx-70}" y="${y+bh/2-12}" width="24" height="24" class="ico"/><text x="${cx-38}" y="${y+bh/2+6}" class="fl">${fi.t}</text>`;
+  s+='</g>'});
+ return s+`<rect x="${x0-20}" y="${Tp+H}" width="${w+40}" height="12" fill="${DK}"/><rect x="${x0-40}" y="${Tp+H+12}" width="${w+80}" height="12" fill="${SAND}" stroke="${DK}" stroke-width="2"/></svg>`}
+const mini=(i=0)=>`<svg viewBox="0 0 120 100" style="filter:hue-rotate(${i*47}deg)" aria-hidden="true"><path d="M30 38Q60 -8 90 38Z" fill="${TERRA}"/><rect x="18" y="38" width="84" height="46" fill="${SAND}" stroke="${DK}" stroke-width="2"/>${[0,1,2].map(k=>`<path d="M${30+k*26} 80V62a8 8 0 0 1 16 0V80Z" fill="#4a2314"/>`).join('')}<rect x="8" y="84" width="104" height="8" fill="${DK}"/></svg>`;
+const semArt=t=>`<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="40" fill="var(--card2)" stroke="var(--a)" stroke-width="4"/><text x="50" y="44" text-anchor="middle" font-size="14" fill="var(--mu)">SEM</text><text x="50" y="72" text-anchor="middle" font-size="30" font-weight="800" fill="var(--tx)">${esc(t)}</text></svg>`;
+const perArt=i=>`<svg viewBox="0 0 100 100" style="filter:hue-rotate(${i*60}deg)" aria-hidden="true"><circle cx="50" cy="32" r="17" fill="${TERRA}"/><path d="M16 92c0-26 16-38 34-38s34 12 34 38z" fill="var(--a)"/><path d="M38 28h24" stroke="#fff" stroke-width="3"/></svg>`;
+const bindBands=(h,cb)=>h.querySelectorAll('.band[data-f]').forEach(g=>{const f=+g.dataset.f;g.onclick=()=>cb(f);g.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();cb(f)}}});
+
+/* ============ drill engine: big picture -> shrinks into a breadcrumb -> next level zooms in ============ */
+function drill(host,root,level){const S={p:[],open:false};
+ const go=(p,open=true)=>{S.p=p;S.open=open;draw()};
+ function draw(){host.innerHTML='';if(!S.open){host.append(root.hero(go));return}
+  const bar=el('<div class="crumbs"></div>');
+  [{label:root.label,art:root.mini},...S.p].forEach((c,i,a)=>{const b=el(`<button class="crumb${i===a.length-1?' cur':''}" aria-label="${esc(c.label)}"><span class="ca">${c.art}</span><b>${esc(c.label)}</b></button>`);b.onclick=()=>go(S.p.slice(0,i),i>0);bar.append(b)});
+  const lv=level(S.p),st=el('<div class="stage"></div>');host.append(bar,st);if(lv.title)st.append(el(`<h3 class="lt">${lv.title}</h3>`));
+  if(lv.leaf)lv.leaf(st,go,S.p);else{const g=el('<div class="items"></div>');
+   lv.items.forEach((it,i)=>{const b=el(`<button class="item" style="animation-delay:${i*60}ms" aria-label="${esc(it.label)}"><span class="ia">${it.art}</span><b>${esc(it.label)}</b><small>${esc(it.sub||'')}</small>${it.pwd?`<span class="pc">${pwdI()}${it.pwd}</span>`:''}</button>`);b.onclick=()=>go([...S.p,it]);g.append(b)});st.append(g)}}
+ draw();return{go,S}}
+const heroEl=(go,label,art,note)=>{const d=el(`<div class="hero"><button class="herob" aria-label="Open ${esc(label)}">${art}</button><p class="why">${note}</p></div>`);d.querySelector('button').onclick=()=>go([]);return d};
+const pwdN=a=>a.filter(isPwd).length;
+
+/* ============ Tab A: student tree (University -> department -> semester -> subjects + students) ============ */
+const deptItem=d=>{const s=D.stu.filter(x=>x.department===d);return{k:d,label:d,sub:`${s.length} students · ${D.sub.filter(x=>x.department===d).length} subjects`,art:mini(D.depts.indexOf(d)),pwd:pwdN(s)}};
+const semItem=(d,sm)=>{const s=D.stu.filter(x=>x.department===d&&x.semester===sm);return{k:sm,label:'Sem '+sm,sub:`${s.length} students · ${D.sub.filter(x=>x.department===d&&x.semester===sm).length} subjects`,art:semArt(sm),pwd:pwdN(s)}};
+function renderTree(){T.t=drill($('#tr'),{label:'University',mini:mini(0),hero:go=>heroEl(go,'University',haveli([],{plaque:'UNIVERSITY'}),'Touch the university to see all departments')},p=>{
+ if(!p.length)return{title:'Departments',items:D.depts.map(deptItem)};
+ if(p.length===1)return{title:`${esc(p[0].label)} · choose a semester`,items:D.sems.map(sm=>semItem(p[0].k,sm))};
+ return{title:`${esc(p[0].label)} · Semester ${esc(p[1].k)}`,leaf:st=>{const d=p[0].k,sm=p[1].k,ss=D.stu.filter(s=>s.department===d&&s.semester===sm),sb=D.sub.filter(s=>s.department===d&&s.semester===sm);
+  const w=el(`<div class="two"><div class="box"><b>${I('book')}Subjects (${sb.length})</b></div><div class="box"><b>${I('user')}Students · roll no (${ss.length})</b></div></div>`);
+  w.children[0].append(vlist(sb,s=>el(`<button class="leaf sb" data-a="sub" data-id="${esc(s.exam_id)}"><b>${esc(s.exam_id)}</b> ${esc(s.subject_name)} <span class="bd">${esc(s.duration_minutes)} min</span></button>`)));
+  w.children[1].append(vlist(ss,s=>el(`<button class="leaf" data-a="stu" data-id="${esc(s.student_id)}">${esc(s.student_id)}${isPwd(s)?pwdI():''}</button>`)));st.append(w)}}})}
+function showStudent(id){const s=D.stuById.get(id);if(!s)return;const subs=(D.stuSubs.get(id)||[]).map(e=>D.subById.get(e)).filter(Boolean);
+ openPanel(`${esc(id)} ${isPwd(s)?pwdI():''}`,`<p>${esc(s.department)} · Semester ${esc(s.semester)} · ${subs.length} subjects</p>`,
+  ...subs.map(x=>el(`<button class="leaf sb" data-a="sub" data-id="${esc(x.exam_id)}"><b>${esc(x.exam_id)}</b> ${esc(x.subject_name)} <span class="bd">${esc(x.duration_minutes)} min</span></button>`)),
+  `<p class="why">Exam dates are not part of the dataset (no timetable yet).</p>`)}
+function showSubject(id){const s=D.subById.get(id);if(!s)return;const ids=D.subStus.get(id)||[];
+ openPanel(`${esc(id)}`,`<p>${esc(s.subject_name)} · ${esc(s.department)} Sem ${esc(s.semester)} · ${esc(s.duration_minutes)} min · ${ids.length} students</p>`,
+  vlist(ids,x=>el(`<button class="leaf" data-a="stu" data-id="${esc(x)}">${esc(x)}${isPwd(D.stuById.get(x)||{})?pwdI():''}</button>`)))}
+/* search: jumps the drill to the right department + semester, then glows the item */
+function find(){const q=$('#q').value.trim().toLowerCase(),m=$('#qm');if(!q)return;
+ const st=D.stu.find(s=>s.student_id.toLowerCase()===q)||D.stu.find(s=>s.student_id.toLowerCase().startsWith(q));
+ const sb=st?null:(D.sub.find(s=>s.exam_id.toLowerCase()===q)||D.sub.find(s=>s.exam_id.toLowerCase().startsWith(q)));
+ const o=st||sb;if(!o){m.innerHTML=I('warn','no')+'Nothing found';return}m.textContent='';
+ const id=st?st.student_id:sb.exam_id;T.t.go([deptItem(o.department),semItem(o.department,o.semester)]);
+ $('#tr').querySelectorAll('.vl').forEach(v=>v.all());const leaf=$('#tr').querySelector(`[data-id="${CSS.escape(id)}"]`);
+ if(leaf){leaf.scrollIntoView({block:'center',behavior:RM?'auto':'smooth'});leaf.classList.add('glow');setTimeout(()=>leaf.classList.remove('glow'),2600)}
+ st?showStudent(id):showSubject(id)}
+
+/* ============ Tab B: staff (Staff -> designation -> department -> people) ============ */
+function renderStaff(){const h=$('#staff'),P=D.pers;
+ h.innerHTML=`<div class="strip">${D.desigs.map(d=>{const l=P.filter(p=>p.designation===d);return `<div class="stat"><small>${esc(d)}</small><b data-n="${l.length}">0</b><small>Regular <b style="display:inline;font-size:16px" data-n="${l.reduce((a,p)=>a+(+p.regular_quota||0),0)}">0</b> · Reserve <b style="display:inline;font-size:16px" data-n="${l.reduce((a,p)=>a+(+p.reserve_quota||0),0)}">0</b></small></div>`}).join('')}</div><div id="st"></div>`;counts(h);
+ const desItem=d=>{const l=P.filter(p=>p.designation===d);return{k:d,label:d,sub:`${l.length} people`,art:perArt(D.desigs.indexOf(d)),pwd:pwdN(l)}};
+ T.s=drill($('#st'),{label:'Staff',mini:perArt(0),hero:go=>heroEl(go,'Staff',haveli([],{plaque:'FACULTY'}),'Touch to see designations')},p=>{
+  if(!p.length)return{title:'Designations',items:D.desigs.map(desItem)};
+  const ds=uniq(P.filter(x=>x.designation===p[0].k).map(x=>x.department)).filter(Boolean);
+  if(p.length===1&&ds.length)return{title:`${esc(p[0].label)} · choose a department`,items:ds.map((x,i)=>{const l=P.filter(y=>y.designation===p[0].k&&y.department===x);return{k:x,label:x,sub:`${l.length} people`,art:mini(i),pwd:pwdN(l)}})};
+  return{title:`${esc(p[0].label)}${p[1]?' · '+esc(p[1].label):''}`,leaf:st=>{const c=el('<div class="cards"></div>');c.append(...P.filter(x=>x.designation===p[0].k&&(p.length<2||x.department===p[1].k)).map(card));st.append(c)}}})}
+function card(p){const ta=isTA(p),dots=ta?'<span class="tag">TA</span>':'<span class="dots" title="filled = regular, hollow = reserve">'+'<i class="dot f"></i>'.repeat(+p.regular_quota||0)+'<i class="dot"></i>'.repeat(+p.reserve_quota||0)+'</span>';
+ return el(`<button class="card" data-a="per" data-id="${esc(p.person_id)}"><b>${esc(p.person_id)} ${isPwd(p)?pwdI():''}</b><small>${esc(p.designation)} · ${esc(p.department||'-')}</small>${dots}</button>`)}
+function showPerson(id){const p=D.pers.find(x=>x.person_id===id);if(!p)return;const days=D.days.filter(d=>d.is_exam_day==='1');
+ const g=el('<div class="grid10"></div>'),why=el('<div class="why">Tap a red cell to see the reason.</div>');
+ days.forEach(d=>{g.append(el(`<b>${esc(d.date.slice(5))}</b>`));(D.slotsByDate.get(d.date)||[]).forEach(s=>{const a=avail(id,s.slot_id),r=a===false?reason(id,s)||'No matching rule (grid only)':'';
+  const c=el(`<div class="cell ${a===null?'na':a?'av':'un'}" tabindex="0" title="${esc(r)}" role="img" aria-label="${esc(d.date+' '+s.start_time+(a?' available':' unavailable '+r))}">${a===null?'?':I(a?'ck':'x',a?'ok':'no')}${esc(s.start_time)}</div>`);
+  c.onclick=c.onmouseenter=c.onfocus=()=>why.textContent=a===false?`${d.date} ${s.start_time}: ${r}`:`${d.date} ${s.start_time}: ${a?'available':'no data'}`;g.append(c)})});
+ openPanel(`${esc(id)} ${isPwd(p)?pwdI():''}`,`<p>${esc(p.designation)} · ${esc(p.department||'-')} · ${isTA(p)?'TA (no quota)':`regular ${esc(p.regular_quota)}, reserve ${esc(p.reserve_quota)}`}</p>`,g,why)}
+
+/* ============ Tab C: building (haveli -> floor -> room layout) ============ */
+function tile(r,slot){const sick=isSick(r),cap=+r.exam_capacity;let cls=sick?'sick':'',st='';
+ if(slot){const v=D.roomAv.get(r.room_id)?.get(slot);const ok=v==='1';if(!sick)cls=v===undefined?'':ok?'av':'un';st=v===undefined?'<span>? no data</span>':`<span>${I(ok?'ck':'x',ok?'ok':'no')}${ok?(sick?'Ready':'Available'):'Unavailable'}</span>`}
+ return el(`<button class="room ${cls}" data-a="room" data-id="${esc(r.room_id)}" style="flex:${cap} 1 ${70+cap*2}px" aria-label="Room ${esc(r.room_id)} capacity ${cap}"><div class="rt"><b>${esc(r.room_id)}</b>${r.accessible==='1'?I('wc','','Accessible'):''}${sick?I('med','','Sick room'):''}</div>
+ <div>${I('seat')}${cap} · ${esc(r.rows)}×${esc(r.columns)}</div><div>${I('user')}${tasFor(r)} TA</div>${sick?'<span class="tag">not for regular seating</span>':''}${st}</button>`)}
+/* classroom layout: board, teacher desk, door, and a desk + chair for each row of seats.csv with row/column axes */
+function roomView(r){const ss=D.seats.filter(s=>s.room_id===r.room_id),cols=Math.max(+r.columns,...ss.map(s=>+s.column)),rows=Math.max(+r.rows,...ss.map(s=>+s.row));
+ const w=el(`<div class="room3d"><div class="front"><div class="door">${I('bldg')}Door</div><div class="tdesk">${I('user')}Teacher’s desk</div><div class="board">Board</div></div><div class="gridw"><div class="dg" style="grid-template-columns:30px repeat(${cols},46px)"></div></div>
+ <label><input type="checkbox"> Preview adjacency</label><div class="why">${rows} rows × ${cols} columns · ${ss.length} desks · ${tasFor(r)} TA required${r.accessible==='1'?' · accessible':''}${isSick(r)?' · sick room':''}. Hover or tap a desk.</div></div>`);
+ const g=w.querySelector('.dg'),info=w.lastChild,cb=w.querySelector('input'),map=new Map();
+ for(let c=1;c<=cols;c++)g.append(el(`<div class="ax" style="grid-row:1;grid-column:${c+1}">C${c}</div>`));
+ for(let k=1;k<=rows;k++)g.append(el(`<div class="ax" style="grid-row:${k+1};grid-column:1">R${k}</div>`));
+ ss.forEach(s=>{const b=el(`<button class="dsk" title="Seat ${esc(s.seat_id)}" aria-label="Seat ${esc(s.seat_id)} row ${esc(s.row)} column ${esc(s.column)}" style="grid-row:${+s.row+1};grid-column:${+s.column+1};animation-delay:${(+s.row+ +s.column)*40}ms"><i class="tb"></i><i class="ch"></i></button>`);map.set(s.row+','+s.column,b);
+  const f=()=>{g.querySelectorAll('.nb,.sel').forEach(e=>e.classList.remove('nb','sel'));b.classList.add('sel');info.textContent=`Seat ${s.seat_id} · row ${s.row} · column ${s.column}`;
+   if(cb.checked)[[0,1],[0,-1],[1,0],[-1,0]].forEach(([a,c])=>map.get((+s.row+a)+','+(+s.column+c))?.classList.add('nb'))};
+  b.onmouseenter=b.onfocus=b.onclick=f;g.append(b)});return w}
+function showRoom(id){const r=D.rooms.find(x=>x.room_id===id);if(!r)return;openPanel(`${esc(id)} ${r.accessible==='1'?I('wc','','Accessible'):''}${isSick(r)?I('med','','Sick room'):''}`,roomView(r))}
+function renderBuild(){const reg=D.rooms.filter(r=>!isSick(r)),sk=D.rooms.filter(isSick);
+ $('#build').innerHTML=`<div class="strip">${stat(reg.reduce((a,r)=>a+ +r.exam_capacity,0),'Regular capacity')}${stat(sk.reduce((a,r)=>a+ +r.exam_capacity,0),'Sick room capacity',I('med'))}${stat(uniq(D.rooms.map(r=>r.floor)).length,'Floors')}${stat(D.rooms.length,'Rooms')}</div><div id="bv"></div>`;counts($('#build'));
+ const fl=uniq(D.rooms.map(r=>+r.floor)).sort((a,b)=>b-a),bn=uniq(D.rooms.map(r=>r.building)).join(' · '),fItem=f=>({k:f,label:'Floor '+f,art:mini(f)});
+ T.b=drill($('#bv'),{label:bn,mini:mini(2),hero:go=>{const d=el(`<div class="hero"><div class="herob">${haveli(fl,{plaque:bn})}</div><p class="why">Touch a floor to zoom in</p></div>`);bindBands(d,f=>go([fItem(f)]));return d}},p=>{
+  if(p.length===1)return{title:`${esc(bn)} · Floor ${esc(p[0].k)}`,leaf:(st,go)=>{const w=el('<div class="rooms open"></div>');D.rooms.filter(r=>+r.floor===p[0].k).forEach(r=>{const t=tile(r,null);t.dataset.a='';t.onclick=()=>go([...p,{k:r.room_id,label:r.room_id,art:mini(5)}]);w.append(t)});st.append(w)}};
+  return{title:`Room ${esc(p[1].k)} · layout`,leaf:st=>st.append(roomView(D.rooms.find(r=>r.room_id===p[1].k)))}})}
+/* calendar version: haveli floors tinted by how many rooms are free in the chosen slot */
+function calBuilding(sid){const h=$('#bv2'),fl=uniq(D.rooms.map(r=>+r.floor)).sort((a,b)=>b-a),rooms=f=>D.rooms.filter(r=>+r.floor===f);
+ const fill=f=>{const rs=rooms(f),ok=rs.filter(r=>D.roomAv.get(r.room_id)?.get(sid)==='1').length;return{c:ok===rs.length?'av':ok?'part':'un',t:`${ok}/${rs.length} rooms`}};
+ h.innerHTML=`<div class="herob">${haveli(fl,{fill})}</div><div id="fr" class="rooms open"></div>`;
+ const draw=f=>{const fr=$('#fr');fr.innerHTML='';rooms(f).forEach(r=>fr.append(tile(r,sid)));h.querySelectorAll('.band').forEach(g=>g.classList.toggle('sel',+g.dataset.f===f))};
+ bindBands(h,draw);draw(fl[fl.length-1])}
+
+/* ============ Tab D: calendar ============ */
+let C={};
+function renderCal(){C={date:null,slot:null,f:{un:0,pwd:0,des:'',dep:''}};const h=$('#cal');
+ h.innerHTML=`<div class="calg" id="cg"></div><div id="ch"></div><div id="sv"></div>`;const cg=$('#cg');
+ 'Mon Tue Wed Thu Fri Sat Sun'.split(' ').forEach(d=>cg.append(el(`<div class="dh">${d}</div>`)));
+ if(D.days.length)cg.append(...Array((new Date(D.days[0].date+'T00:00:00Z').getUTCDay()+6)%7).fill(0).map(()=>el('<div></div>')));
+ D.days.forEach((d,i)=>{const dt=new Date(d.date+'T00:00:00Z'),wk=[0,6].includes(dt.getUTCDay()),on=d.is_exam_day==='1';
+  const lab=on?`${(D.slotsByDate.get(d.date)||[]).length} slots`:wk?'Weekend':'Holiday';
+  cg.append(el(`<button class="day ${on?'on':''}" ${on?`data-a="day" data-d="${d.date}"`:'disabled'} style="animation-delay:${i*30}ms" aria-label="${d.date} ${lab}"><b>${dt.getUTCDate()}</b><small>${dt.toLocaleString('en',{month:'short',timeZone:'UTC'})}</small><small>${on?I('ck','ok')+lab:lab}</small></button>`))})}
+function pickDay(date){C.date=date;C.slot=null;document.querySelectorAll('.day').forEach(b=>b.classList.toggle('sel',b.dataset.d===date));$('#sv').innerHTML='';
+ const ch=$('#ch');ch.className='chooser';ch.innerHTML='';void ch.offsetWidth;
+ (D.slotsByDate.get(date)||[]).forEach(s=>ch.append(el(`<button class="slotbtn" data-a="slot" data-s="${esc(s.slot_id)}">${I(hr(s)<12?'sun':'moon')}${esc(s.start_time)} – ${esc(s.end_time)}</button>`)))}
+function pickSlot(sid){C.slot=sid;const s=D.slotById.get(sid);document.querySelectorAll('.slotbtn').forEach(b=>b.classList.toggle('sel',b.dataset.s===sid));
+ const sv=$('#sv');sv.innerHTML=`<div id="cap" class="box"></div><div class="two"><div id="bv2"></div><div id="sp"></div></div>`;
+ calBuilding(sid);drawCap(s);
+ const dep=uniq(D.pers.map(p=>p.department)).filter(Boolean);
+ $('#sp').innerHTML=`<div class="strip" id="cnt"></div><div class="flt"><button data-a="f" data-k="un" aria-pressed="false">${I('x')}Only unavailable</button><button data-a="f" data-k="pwd" aria-pressed="false">${I('wc')}Only PwD</button>
+ <select id="fd" aria-label="Designation"><option value="">All designations</option>${D.desigs.map(d=>`<option>${esc(d)}</option>`).join('')}</select><select id="fp" aria-label="Department"><option value="">All departments</option>${dep.map(d=>`<option>${esc(d)}</option>`).join('')}</select></div><div id="chips"></div><div class="why" id="cw">Hover or tap a red chip for the reason.</div>`;
+ $('#fd').onchange=e=>{C.f.des=e.target.value;drawChips(s)};$('#fp').onchange=e=>{C.f.dep=e.target.value;drawChips(s)};
+ const A=D.pers.filter(p=>avail(p.person_id,sid)),fa=A.filter(p=>!isTA(p)).length,ta=A.length-fa;
+ $('#cnt').innerHTML=stat(fa,'Faculty available')+stat(ta,'TAs available');counts($('#cnt'));drawChips(s);sv.scrollIntoView({behavior:RM?'auto':'smooth'})}
+function drawChips(s){const f=C.f,h=$('#chips');h.innerHTML='';
+ D.desigs.filter(d=>!f.des||d===f.des).forEach(d=>{const l=D.pers.filter(p=>p.designation===d&&(!f.dep||p.department===f.dep)&&(!f.pwd||isPwd(p))&&(!f.un||avail(p.person_id,s.slot_id)===false));if(!l.length)return;
+  const b=el(`<div class="box"><b>${esc(d)}</b> <small>${l.filter(p=>avail(p.person_id,s.slot_id)).length}/${l.length} available</small><div></div></div>`);
+  l.forEach((p,i)=>{const a=avail(p.person_id,s.slot_id),r=a===false?reason(p.person_id,s)||'No matching rule':'';
+   const c=el(`<span class="chip ${a?'av':a===false?'un':''}" tabindex="0" title="${esc(r)}" style="animation-delay:${i*15}ms">${a===null?'?':I(a?'ck':'x',a?'ok':'no')}${esc(p.person_id)}${isPwd(p)?pwdI():''}</span>`);
+   c.onclick=c.onfocus=()=>$('#cw').textContent=`${p.person_id}: ${a?'available':a===false?'unavailable · '+r:'no data'}`;b.lastChild.append(c)});h.append(b)});
+ if(!h.children.length)h.innerHTML='<div class="why">No staff match these filters.</div>'}
+/* capacity check: information only */
+function drawCap(s){const rs=D.rooms.filter(r=>!isSick(r)&&D.roomAv.get(r.room_id)?.get(s.slot_id)==='1'),sk=D.rooms.filter(r=>isSick(r)&&D.roomAv.get(r.room_id)?.get(s.slot_id)==='1');
+ const A=D.pers.filter(p=>avail(p.person_id,s.slot_id)),fac=A.filter(p=>!isTA(p)).length,ta=A.length-fac,seats=rs.reduce((a,r)=>a+ +r.exam_capacity,0),tReq=rs.reduce((a,r)=>a+tasFor(r),0);
+ const fReq=rs.length*(+D.pol.faculty_per_regular_room||1)+sk.length*(+D.pol.faculty_per_sick_room||1)+(+D.pol.min_reserve_faculty_per_active_slot||0);
+ const row=(l,have,need,ic)=>{const bad=need!=null&&have<need;return `<div>${ic}${l}: <b>${have}</b>${need!=null?` / need ${need} ${bad?I('warn','no','Shortage')+'<b class="no">shortage</b>':I('ck','ok','Enough')}`:''}<div class="bar ${bad?'bad':''}"><i data-w="${need?Math.min(100,have/need*100):100}"></i></div></div>`};
+ $('#cap').innerHTML=`<b>Capacity check</b> <small>(all available rooms active · info only)</small>${row('Regular seats available',seats,null,I('seat'))}${row('Faculty available',fac,fReq,I('user'))}${row('TAs available',ta,tReq,I('user'))}`;
+ setTimeout(()=>$('#cap').querySelectorAll('i[data-w]').forEach(i=>i.style.width=i.dataset.w+'%'),30)}
+
+/* ============ drawers ============ */
+function showPolicy(){openPanel('Policy',`<div class="pol">${Object.entries(D.pol).map(([k,v])=>`<span>${esc(k.replace(/_/g,' '))}: <b>${esc(v)}</b></span>`).join('')||'No policy.csv loaded'}</div>`)}
+/* expands rules into slot cells and compares with the availability grid */
+function showHealth(){const exp=new Set(),zero=new Set();
+ D.rulesBy.forEach((rs,pid)=>D.slots.forEach(s=>{if(rs.some(r=>hit(r,s)))exp.add(pid+'|'+s.slot_id)}));
+ D.pAv.forEach((m,pid)=>m.forEach((v,sid)=>{if(v==='0')zero.add(pid+'|'+sid)}));
+ const a=[...exp].filter(x=>!zero.has(x)),b=[...zero].filter(x=>!exp.has(x));
+ openPanel('Data health',`<table>${Object.keys(D.m).map(k=>`<tr><td>${esc(k)}.csv</td><td>${D.m[k].length} rows</td></tr>`).join('')}</table>`,
+  `<p>${D.missingOpt.length?I('warn','no')+'Optional files missing: '+D.missingOpt.join(', '):I('ck','ok')+'All files present'}</p>
+  <p>${a.length+b.length?I('warn','no'):I('ck','ok')}Unavailable cells in grid: <b>${zero.size}</b> · cells from rules: <b>${exp.size}</b></p>
+  ${a.length?`<p class="no">${a.length} rule cells are marked available in the grid, e.g. ${a.slice(0,5).map(esc).join(', ')}</p>`:''}${b.length?`<p class="no">${b.length} grid zeros have no rule, e.g. ${b.slice(0,5).map(esc).join(', ')}</p>`:''}
+  ${a.length+b.length?'':'<p class="ok">Grid and rules agree.</p>'}`)}
+
+/* ============ app wiring ============ */
+const A={tab:b=>{document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('on',t.id===b.t));document.querySelectorAll('#nav button').forEach(x=>x.setAttribute('aria-selected',x.dataset.t===b.t))},
+ stu:d=>showStudent(d.id),sub:d=>showSubject(d.id),per:d=>showPerson(d.id),room:d=>showRoom(d.id),find,close:()=>$('#panel').classList.remove('on'),
+ day:d=>pickDay(d.d),slot:d=>pickSlot(d.s),pol:showPolicy,hl:showHealth,
+ f:(d,t)=>{C.f[d.k]=C.f[d.k]?0:1;t.setAttribute('aria-pressed',!!C.f[d.k]);drawChips(D.slotById.get(C.slot))},
+ theme:()=>{const r=document.documentElement;r.dataset.theme=r.dataset.theme==='dark'?'light':'dark'},
+ reload:()=>{D=null;['nav','leg','bpol','bhl','brl'].forEach(i=>$('#'+i).hidden=true);document.querySelectorAll('.tab').forEach(t=>t.classList.remove('on'));$('#load').hidden=false;$('#panel').classList.remove('on')}};
+document.addEventListener('click',e=>{const t=e.target.closest('[data-a]');if(t&&A[t.dataset.a])A[t.dataset.a](t.dataset,t)});
+$('#q').addEventListener('keydown',e=>{if(e.key==='Enter')find()});
+async function start(files){const m=$('#msg');m.textContent='';try{if(typeof JSZip==='undefined'||typeof Papa==='undefined')throw new Error('Could not load JSZip/PapaParse from cdnjs. Check the internet connection.');
+ buildData(await readFiles([...files]));$('#load').hidden=true;['nav','leg','bpol','bhl','brl'].forEach(i=>$('#'+i).hidden=false);
+ renderTree();renderStaff();renderBuild();renderCal();A.tab({t:'tree'})}catch(err){m.textContent=err.message}}
+$('#fi').onchange=e=>start(e.target.files);const L=$('#load');
+L.ondragover=e=>{e.preventDefault();L.classList.add('drag')};L.ondragleave=()=>L.classList.remove('drag');L.ondrop=e=>{e.preventDefault();L.classList.remove('drag');start(e.dataTransfer.files)};
+document.querySelectorAll('.tab').forEach(t=>t.classList.remove('on'));
+</script></body></html>
